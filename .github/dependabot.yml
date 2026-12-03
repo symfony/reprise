@@ -31,5 +31,9 @@ updates:
           - dependency-name: 'tsdown'
           - dependency-name: 'typescript'
           - dependency-name: 'vitest'
+      groups:
+          dev-dependencies:
+              patterns:
+                  - '*'
       cooldown:
           default-days: 7
