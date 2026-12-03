@@ -170,6 +170,10 @@ jobs:
                       symfony-version: 7.4.*
                     - php-version: '8.5'
                       symfony-version: 8.1.*
+                    - php-version: '8.4'
+                      symfony-version: 8.2.*
+                    - php-version: '8.5'
+                      symfony-version: 8.2.*
 
                     # prefer-stable skips Twig 4 while it is only in beta, so this row forces it.
                     - php-version: '8.5'
