@@ -13,9 +13,12 @@ namespace Symfony\Reprise\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Dumper\JsonSchemaDumper;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Reprise\Asset\EntrypointsLookupInterface;
+use Symfony\Reprise\RepriseBundle;
 use Symfony\Reprise\Tests\Kernel\EmptyAppKernel;
 use Symfony\Reprise\Tests\Kernel\FrameworkAppKernel;
 use Symfony\Reprise\Tests\Kernel\FunctionalAppKernel;
@@ -87,5 +90,19 @@ final class RepriseBundleTest extends TestCase
         $this->expectException(\LogicException::class);
 
         new FunctionalAppKernel(__DIR__.'/fixtures/build', ['output_path' => false])->boot();
+    }
+
+    public function testDescribesTagAttributesAsMapsInTheConfigSchema(): void
+    {
+        if (!class_exists(JsonSchemaDumper::class)) {
+            $this->markTestSkipped('The config JSON schema requires symfony/config 8.2 or later.');
+        }
+        $tree = new RepriseBundle()->getContainerExtension()?->getConfiguration([], new ContainerBuilder())?->getConfigTreeBuilder()->buildTree();
+        $this->assertNotNull($tree);
+
+        $schema = new JsonSchemaDumper()->dumpNode($tree);
+
+        $this->assertSame('#/$defs/types/object_null', $schema['properties']['script_attributes']['$ref']);
+        $this->assertSame('#/$defs/types/object_null', $schema['properties']['link_attributes']['$ref']);
     }
 }
