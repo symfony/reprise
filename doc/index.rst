@@ -274,8 +274,13 @@ controllers directory, the same way you would with Webpack Encore:
 
 **Local controllers.** Any ``assets/controllers/*_controller.{js,jsx,ts,tsx}`` is registered automatically. The filename
 becomes the identifier (``hello_controller.js`` becomes ``hello``, ``admin/user_controller.js`` becomes
-``admin--user``). To load a controller on demand, put a ``stimulusFetch: 'lazy'`` comment anywhere in the file; a
-block or a single-line comment both work, even on dummy controllers that export a plain value instead of a class.
+``admin--user``). Identifiers keep the case of the directory and file names, as with Webpack Encore, so name them in
+lowercase: Stimulus misses value changes on an identifier with uppercase letters. For example,
+``HelloWorld/main_controller.js`` gives ``HelloWorld--main``, whose ``*ValueChanged()`` callbacks never run, while
+``hello_world/main_controller.js`` gives ``hello-world--main``.
+
+To load a controller on demand, put a ``stimulusFetch: 'lazy'`` comment anywhere in the file; a block or a single-line
+comment both work, even on dummy controllers that export a plain value instead of a class.
 
 .. code-block:: javascript
 
