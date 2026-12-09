@@ -55,3 +55,32 @@ describe('absolute (CDN) publicPath', () => {
         }
     });
 });
+
+describe('protocol-relative (CDN) publicPath', () => {
+    const PROTOCOL_RELATIVE = '//cdn.example.com/assets/';
+    const ENTRY_RE = /^\/\/cdn\.example\.com\/assets\/(?:static\/js\/)?app[.-].*\.js$/;
+
+    it('vite build keeps the URLs whole in entrypoints.json', async () => {
+        const out = tmpDir('cdn-protocol-relative-vite');
+        await viteBuild(fixture, input, {
+            outputPath: out,
+            publicPath: PROTOCOL_RELATIVE,
+            manifestKeyPrefix: 'assets/',
+        });
+
+        const entry = readJson(out, 'entrypoints.json');
+        expect(entry.entryPoints.app.js[0]).toMatch(ENTRY_RE);
+    });
+
+    it('rsbuild build keeps the URLs whole in entrypoints.json', async () => {
+        const out = tmpDir('cdn-protocol-relative-rsbuild');
+        await rsbuildBuild(fixture, input, {
+            outputPath: out,
+            publicPath: PROTOCOL_RELATIVE,
+            manifestKeyPrefix: 'assets/',
+        });
+
+        const entry = readJson(out, 'entrypoints.json');
+        expect(entry.entryPoints.app.js.some((u: string) => ENTRY_RE.test(u))).toBe(true);
+    });
+});
