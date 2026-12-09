@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 1.6.0
+
+- Add `basePath` option for an app served from a sub-directory (`https://example.com/myapp/`): the bundler output, the `manifest.json` values and the dev-server URLs get `/myapp/build/`, while the `entrypoints.json` references stay `build/…` so Symfony's asset package adds the base path only once
+
 ## 1.5.0
 
 - Add support for Twig 4
