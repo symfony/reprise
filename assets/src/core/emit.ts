@@ -78,7 +78,10 @@ export function writeMetadata(
         isProd,
         devServer,
         publicPath: options.publicPath,
-        urlPrefix: resolvePublicPath(options.publicPath, devServer?.origin ?? null),
+        // Dev-server URLs are final, so they keep the base path; Packages adds it to the build references.
+        urlPrefix: devServer
+            ? resolvePublicPath(options.publicPath, devServer.origin)
+            : options.publicPath.slice(options.basePath.length),
         manifestKeyPrefix: options.manifestKeyPrefix,
     };
     const integrity =

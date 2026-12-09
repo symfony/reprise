@@ -73,6 +73,47 @@ describe('normalizeOptions', () => {
         );
     });
 
+    it('defaults basePath to an empty string', () => {
+        const r = normalizeOptions(undefined, '/app');
+        expect(r.basePath).toBe('');
+        expect(r.publicPath).toBe('/build/');
+    });
+
+    it.each(['/myapp', 'myapp', '/myapp/', 'myapp/'])(
+        'prepends basePath %s to publicPath, keeping manifestKeyPrefix relative to the app',
+        (basePath) => {
+            const r = normalizeOptions({ basePath, publicPath: '/build/' }, '/app');
+            expect(r.basePath).toBe('/myapp');
+            expect(r.publicPath).toBe('/myapp/build/');
+            expect(r.manifestKeyPrefix).toBe('build/');
+        }
+    );
+
+    it('treats a "/" basePath as no base path', () => {
+        const r = normalizeOptions({ basePath: '/', publicPath: '/build/' }, '/app');
+        expect(r.basePath).toBe('');
+        expect(r.publicPath).toBe('/build/');
+    });
+
+    it('keeps a nested basePath', () => {
+        const r = normalizeOptions({ basePath: '/a/b', publicPath: 'assets' }, '/app');
+        expect(r.publicPath).toBe('/a/b/assets/');
+        expect(r.manifestKeyPrefix).toBe('assets/');
+    });
+
+    it.each(['https://example.com/myapp', '//example.com/myapp'])('throws for a URL basePath (%s)', (basePath) => {
+        expect(() => normalizeOptions({ basePath }, '/app')).toThrow(/"basePath" must be a path/);
+    });
+
+    it('throws for a basePath combined with an absolute publicPath', () => {
+        expect(() =>
+            normalizeOptions(
+                { basePath: '/myapp', publicPath: 'https://cdn.example.com/build/', manifestKeyPrefix: 'build/' },
+                '/app'
+            )
+        ).toThrow(/cannot be combined with an absolute "publicPath"/);
+    });
+
     it('accepts an absolute publicPath when manifestKeyPrefix is set', () => {
         const r = normalizeOptions({ publicPath: 'https://cdn.example.com/x', manifestKeyPrefix: 'build/' }, '/app');
         expect(r.publicPath).toBe('https://cdn.example.com/x/');

@@ -577,6 +577,54 @@ CDN:
 still have to upload the built files to the CDN yourself, or set up origin pull. For a CDN subdirectory, include it
 in the URL (``https://my-cool-app.com.global.prod.fastly.net/awesome-website/build/``).
 
+Serving the app from a sub-directory
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When the Symfony app is not at the root of its domain (``https://example.com/myapp/``), set ``basePath`` to that
+sub-directory and keep ``publicPath`` relative to the app:
+
+.. code-block:: javascript
+
+    // vite.config.ts
+    import { defineConfig } from 'vite'
+    import Symfony from '@symfony/reprise/vite'
+
+    export default defineConfig({
+      plugins: [
+        Symfony({
+          basePath: '/myapp',
+          publicPath: '/build/',
+        }),
+      ],
+    })
+
+.. code-block:: javascript
+
+    // rsbuild.config.ts
+    import { defineConfig } from '@rsbuild/core'
+    import Symfony from '@symfony/reprise/rsbuild'
+
+    export default defineConfig({
+      plugins: [
+        Symfony({
+          basePath: '/myapp',
+          publicPath: '/build/',
+        }),
+      ],
+    })
+
+Wherever the browser loads a file straight from the bundler's output, the URL starts with ``/myapp/build/``: CSS
+``url()``, async chunks, the ``manifest.json`` values and the dev-server URLs. ``entrypoints.json`` keeps ``build/…``
+references, and Symfony's asset package adds the base path (taken from the request, a trusted proxy's
+``X-Forwarded-Prefix`` included) when it renders the tags, so the sub-directory never shows up twice.
+
+With Webpack Encore, the same setup was ``setPublicPath('/myapp/build')`` plus ``setManifestKeyPrefix('build/')``.
+Set ``basePath`` instead when you migrate: a ``publicPath`` of ``/myapp/build/`` would put ``/myapp`` in the
+``entrypoints.json`` references too.
+
+``basePath`` cannot be combined with a CDN ``publicPath``: put the sub-directory in the CDN URL instead (see
+`Using a CDN`_).
+
 Separating metadata from public assets
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
