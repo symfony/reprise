@@ -11,6 +11,24 @@ export function isAbsolutePublicPath(publicPath: string): boolean {
     return publicPath.includes('://') || publicPath.startsWith('//');
 }
 
+function normalizeBasePath(basePath: string | undefined, publicPath: string): string {
+    if (!basePath) return '';
+    if (isAbsolutePublicPath(basePath)) {
+        throw new Error(
+            `@symfony/reprise: "basePath" must be a path (e.g. "/myapp"), not a URL (${basePath}). ` +
+                'To serve the built files from another host, set "publicPath" to that URL instead.'
+        );
+    }
+    if (isAbsolutePublicPath(publicPath)) {
+        throw new Error(
+            `@symfony/reprise: "basePath" cannot be combined with an absolute "publicPath" (${publicPath}). ` +
+                'Put the sub-directory in the "publicPath" URL instead.'
+        );
+    }
+    const trimmed = slash(basePath).replace(/^\/+|\/+$/g, '');
+    return trimmed ? `/${trimmed}` : '';
+}
+
 function normalizeIntegrity(integrity: Options['integrity']): ResolvedOptions['integrity'] {
     if (!integrity?.enabled) return undefined;
     return { algorithms: integrity.algorithms?.length ? [...integrity.algorithms] : ['sha384'] };
@@ -80,10 +98,15 @@ export function normalizeOptions(options: Options | undefined, cwd: string): Res
         manifestKeyPrefix = `${trimTrailingSlash(manifestKeyPrefix)}/`;
     }
 
+    // The bundler and the manifest values need the full browser path; entrypoints.json references do not
+    // (Packages adds the base path when rendering the tags), so it is kept apart and stripped back there.
+    const basePath = normalizeBasePath(options?.basePath, publicPath);
+
     return {
         outputPath,
         metadataPath,
-        publicPath,
+        publicPath: basePath ? `${basePath}/${publicPath.replace(/^\/+/, '')}` : publicPath,
+        basePath,
         manifestKeyPrefix,
         devServerOrigin: options?.devServerOrigin ? trimTrailingSlash(options.devServerOrigin) : undefined,
         stimulus: normalizeStimulus(options?.stimulus, cwd),
