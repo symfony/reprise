@@ -26,6 +26,7 @@ reimplement any of that. It covers only the Symfony-side glue the bundlers leave
   ``entrypoints.json``
 - **Symfony UX / Stimulus**: registers ``controllers.json`` and local controllers, eager or lazy
 - **CDN support**: serve built assets from an absolute ``publicPath``
+- **Sub-directory apps**: serve the app under a sub-directory (``https://example.com/myapp/``) with ``basePath``
 - **Subresource Integrity**: SRI hashes in ``entrypoints.json``
 - **Customizable tag attributes**: ``RenderAssetTagEvent`` lets listeners add, change or remove attributes on every rendered tag
 
@@ -617,6 +618,10 @@ Wherever the browser loads a file straight from the bundler's output, the URL st
 ``url()``, async chunks, the ``manifest.json`` values and the dev-server URLs. ``entrypoints.json`` keeps ``build/…``
 references, and Symfony's asset package adds the base path (taken from the request, a trusted proxy's
 ``X-Forwarded-Prefix`` included) when it renders the tags, so the sub-directory never shows up twice.
+
+``basePath`` is baked into the build: the CSS ``url()``, the async chunks and the ``manifest.json`` values carry it.
+It has to match the prefix the app is really served under, and serving the same build under another prefix needs a
+new build.
 
 With Webpack Encore, the same setup was ``setPublicPath('/myapp/build')`` plus ``setManifestKeyPrefix('build/')``.
 Set ``basePath`` instead when you migrate: a ``publicPath`` of ``/myapp/build/`` would put ``/myapp`` in the

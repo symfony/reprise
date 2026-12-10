@@ -35,6 +35,7 @@ Symfony Reprise covers only the Symfony-side glue the bundlers leave out:
 - 🏷️ **Twig tag rendering**: `reprise_entry_script_tags`/`reprise_entry_link_tags` render straight from `entrypoints.json`
 - 🧩 **Symfony UX / Stimulus**: registers `controllers.json` and local controllers, eager or lazy
 - 🌐 **CDN support**: serve built assets from an absolute `publicPath`
+- 🧭 **Sub-directory apps**: serve the app under a sub-directory (`https://example.com/myapp/`) with `basePath`
 - 🛡️ **Subresource Integrity**: SRI hashes in `entrypoints.json`
 - 🔐 **Customizable tag attributes**: `RenderAssetTagEvent` lets listeners add, change or remove attributes on every rendered tag (e.g. a CSP nonce)
 
