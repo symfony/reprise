@@ -155,6 +155,22 @@ describe('writeMetadata', () => {
         expect(read(dir, 'manifest.json')).toEqual({ 'build/images/logo.svg': '/build/images/logo.svg' });
     });
 
+    // The references follow publicPath, never manifestKeyPrefix: that one only namespaces the manifest keys.
+    it.each([
+        [{ manifestKeyPrefix: '' }, 'build/app-a1.js'],
+        [{ manifestKeyPrefix: '/build' }, 'build/app-a1.js'],
+        [{ publicPath: '/assets/dist/', manifestKeyPrefix: 'build/' }, 'assets/dist/app-a1.js'],
+    ] as [Options, string][])('build: builds the references from publicPath with %o', (options, reference) => {
+        const { dir, resolved } = setup({ ...options, integrity: { enabled: true } });
+        writeFileSync(join(dir, 'app-a1.js'), 'js');
+        writeFileSync(join(dir, 'app-b2.css'), 'css');
+        writeMetadata(resolved, graph, { isProd: true, devServer: null, copyFiles: [] });
+
+        const out = read(dir, 'entrypoints.json') as unknown as EntrypointsJson;
+        expect(out.entryPoints.app.js).toEqual([reference]);
+        expect(Object.keys(out.integrity ?? {})).toContain(reference);
+    });
+
     it('hashes the entry files off disk for SRI, in build only', () => {
         const { dir, resolved } = setup({ integrity: { enabled: true } });
         writeFileSync(join(dir, 'app-a1.js'), 'js');

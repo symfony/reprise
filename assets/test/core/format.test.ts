@@ -52,6 +52,17 @@ describe('buildEntrypoints', () => {
         });
     });
 
+    it('keeps CDN URLs whole, protocol-relative ones included', () => {
+        for (const cdn of ['https://cdn.example.com/build/', '//cdn.example.com/build/']) {
+            const out = buildEntrypoints(
+                { ...graph, integrity: { 'app-a1b2.js': 'sha384-JS' } },
+                { ...ctx, publicPath: cdn, urlPrefix: cdn }
+            );
+            expect(out.entryPoints.app.js).toEqual([`${cdn}app-a1b2.js`]);
+            expect(out.integrity).toEqual({ [`${cdn}app-a1b2.js`]: 'sha384-JS' });
+        }
+    });
+
     it('omits integrity when the graph carries no hashes', () => {
         expect(buildEntrypoints(graph, ctx).integrity).toBeUndefined();
     });

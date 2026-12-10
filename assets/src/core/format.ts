@@ -1,7 +1,13 @@
 import type { AssetEntry, BuildContext, EntryFiles, EntrypointsJson, ManifestJson, NormalizedGraph } from '../types';
+import { isAbsolutePublicPath } from './options';
 
 function toReference(prefix: string, name: string): string {
-    // Docroot-relative reference (ADR 0001): strips the leading slash (dev-server URLs have none).
+    // Dev-server and CDN URLs are final, protocol-relative ones included: Packages returns them unchanged.
+    if (isAbsolutePublicPath(prefix)) {
+        return prefix + name;
+    }
+
+    // Docroot-relative reference (ADR 0001): strips the leading slash.
     return (prefix + name).replace(/^\//, '');
 }
 
