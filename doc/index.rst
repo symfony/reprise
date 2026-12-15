@@ -241,6 +241,7 @@ Enable it by pointing the plugin at your ``controllers.json`` (this is what turn
 
 .. code-block:: javascript
 
+    // vite.config.ts / rsbuild.config.ts
     Symfony({
       stimulus: 'assets/controllers.json',
     })
@@ -256,6 +257,7 @@ Then start the app from your entry:
 
 .. code-block:: javascript
 
+    // assets/app.js
     import { startStimulusApp } from '@symfony/reprise/stimulus'
 
     const app = startStimulusApp()
@@ -266,6 +268,7 @@ controllers directory, the same way you would with Webpack Encore:
 
 .. code-block:: javascript
 
+    // assets/app.js
     import { startStimulusApp } from '@symfony/reprise/stimulus'
     import Clipboard from '@stimulus-components/clipboard'
 
