@@ -240,6 +240,7 @@ Enable it by pointing the plugin at your ``controllers.json`` (this is what turn
 
 .. code-block:: javascript
 
+    // vite.config.ts / rsbuild.config.ts
     Symfony({
       stimulus: 'assets/controllers.json',
     })
@@ -264,6 +265,7 @@ can keep it and register controllers that are not declared in ``controllers.json
 controllers directory, the same way you would with Webpack Encore:
 
 .. code-block:: javascript
+    //app.js
 
     import { startStimulusApp } from '@symfony/reprise/stimulus'
     import Clipboard from '@stimulus-components/clipboard'
