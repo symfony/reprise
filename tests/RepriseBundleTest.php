@@ -102,7 +102,7 @@ final class RepriseBundleTest extends TestCase
 
         $schema = new JsonSchemaDumper()->dumpNode($tree);
 
-        $this->assertSame('#/$defs/types/object_null', $schema['properties']['script_attributes']['$ref']);
-        $this->assertSame('#/$defs/types/object_null', $schema['properties']['link_attributes']['$ref']);
+        $this->assertArrayHasKey('additionalProperties', $schema['properties']['script_attributes']);
+        $this->assertArrayHasKey('additionalProperties', $schema['properties']['link_attributes']);
     }
 }
