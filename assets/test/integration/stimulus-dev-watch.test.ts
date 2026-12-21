@@ -1,11 +1,9 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createRsbuild } from '@rsbuild/core';
 import { createServer } from 'vite';
-import { describe, expect, it, vi } from 'vitest';
-import SymfonyRsbuild from '../../src/rsbuild';
+import { describe, expect, it } from 'vitest';
 import SymfonyVite from '../../src/vite';
-import { createCompileWaiter, getFreePort, tmpDir } from './support';
+import { rsbuildDev, tmpDir } from './support';
 
 const LAZY_GREET = "/* stimulusFetch: 'lazy' */\nexport default class {}\n";
 const GREET_IS_LAZY = /"greet":\s*\(\)\s*=>/;
@@ -76,27 +74,6 @@ describe('the dev server picks up Stimulus changes without a restart', () => {
     it('rsbuild', async () => {
         const { dir, admin } = stimulusApp();
         const out = join(dir, 'public/build');
-        const compile = createCompileWaiter();
-        const rsbuild = await createRsbuild({
-            cwd: dir,
-            rsbuildConfig: {
-                mode: 'development',
-                source: { entry: { app: join(dir, 'app.js') } },
-                server: { port: await getFreePort() },
-                dev: { writeToDisk: true },
-                plugins: [
-                    SymfonyRsbuild({
-                        outputPath: out,
-                        publicPath: '/build/',
-                        stimulus: {
-                            controllersJson: join(dir, 'controllers.json'),
-                            controllersDirs: { admin },
-                        },
-                    }),
-                    compile.plugin,
-                ],
-            },
-        });
         const read = (): string =>
             readdirSync(out, { recursive: true })
                 .map(String)
@@ -104,31 +81,31 @@ describe('the dev server picks up Stimulus changes without a restart', () => {
                 .map((file) => readFileSync(join(out, file), 'utf8'))
                 .join('\n');
 
-        const firstCompile = compile.next();
-        const server = await rsbuild.startDevServer();
+        const server = await rsbuildDev(
+            dir,
+            { app: join(dir, 'app.js') },
+            {
+                outputPath: out,
+                publicPath: '/build/',
+                stimulus: { controllersJson: join(dir, 'controllers.json'), controllersDirs: { admin } },
+            },
+            { dev: { writeToDisk: true } }
+        );
         try {
-            await vi.waitFor(() => firstCompile, WAIT);
             expect(read()).toContain('"greet"');
             expect(read()).not.toMatch(GREET_IS_LAZY);
 
-            let rebuilt = compile.next();
             writeFileSync(join(admin, 'user_controller.js'), 'export default class {}\n');
-            await vi.waitFor(() => rebuilt, WAIT);
-            expect(read()).toContain('"admin--user"');
+            await expect.poll(read, WAIT).toContain('"admin--user"');
 
-            rebuilt = compile.next();
             writeFileSync(join(dir, 'controllers/new_controller.js'), 'export default class {}\n');
-            await vi.waitFor(() => rebuilt, WAIT);
-            expect(read()).toContain('"new"');
+            await expect.poll(read, WAIT).toContain('"new"');
 
-            rebuilt = compile.next();
             writeFileSync(join(dir, 'controllers/greet_controller.js'), LAZY_GREET);
-            await vi.waitFor(() => rebuilt, WAIT);
-            expect(read()).toMatch(GREET_IS_LAZY);
+            await expect.poll(read, WAIT).toMatch(GREET_IS_LAZY);
 
-            rebuilt = compile.next();
             writeFileSync(join(dir, 'controllers.json'), '{ invalid');
-            expect((await vi.waitFor(() => rebuilt, WAIT)).join('\n')).toContain('not valid JSON');
+            await expect.poll(read, WAIT).toContain('not valid JSON');
         } finally {
             await server.server.close();
         }
