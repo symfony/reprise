@@ -171,6 +171,28 @@ describe('writeMetadata', () => {
         expect(Object.keys(out.integrity ?? {})).toContain(reference);
     });
 
+    it('build: leaves basePath out of the references and keeps it in the manifest values', () => {
+        const { dir, resolved } = setup({ basePath: '/myapp' });
+        writeMetadata(resolved, graph, { isProd: true, devServer: null, copyFiles: [] });
+
+        const entrypoints = read(dir, 'entrypoints.json');
+        expect(entrypoints.publicPath).toBe('/myapp/build/');
+        expect(entrypoints.entryPoints).toEqual({
+            app: { js: ['build/app-a1.js'], css: ['build/app-b2.css'], preload: [], dynamic: [] },
+        });
+        expect(read(dir, 'manifest.json')['build/app.js']).toBe('/myapp/build/app-a1.js');
+    });
+
+    it('dev: keeps basePath in the dev-server URLs', () => {
+        const { dir, resolved } = setup({ basePath: '/myapp' });
+        const devServer = { origin: 'http://localhost:5173', client: null };
+        writeMetadata(resolved, graph, { isProd: false, devServer, copyFiles: [] });
+
+        expect((read(dir, 'entrypoints.json').entryPoints as Record<string, { js: string[] }>).app.js).toEqual([
+            'http://localhost:5173/myapp/build/app-a1.js',
+        ]);
+    });
+
     it('hashes the entry files off disk for SRI, in build only', () => {
         const { dir, resolved } = setup({ integrity: { enabled: true } });
         writeFileSync(join(dir, 'app-a1.js'), 'js');

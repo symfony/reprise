@@ -79,6 +79,26 @@ export interface Options {
     manifestKeyPrefix?: string;
 
     /**
+     * The sub-directory the Symfony app is served from, when it is not at the root of its domain
+     * (e.g. `/myapp` for `https://example.com/myapp/`).
+     *
+     * It is prepended to "publicPath" wherever the browser loads files directly: in the bundler
+     * output (CSS `url()`, async chunks), in the manifest.json values and in the dev-server URLs.
+     * The entrypoints.json references stay relative to the app (`build/app.js`), since Symfony's
+     * asset package adds its `base_path` when it renders the tags.
+     *
+     * ```js
+     * Symfony({
+     *   basePath: '/myapp',
+     *   publicPath: '/build/'
+     * })
+     * ```
+     *
+     * Cannot be combined with an absolute (CDN) "publicPath": put the sub-directory in that URL.
+     */
+    basePath?: string;
+
+    /**
      * Explicit dev-server origin (serve mode), e.g. `https://assets.myapp.test`: the entry files,
      * the HMR client and the async chunks are loaded from it instead of the auto-detected origin.
      * Useful behind a proxy or when the server binds to `0.0.0.0` (Docker).
@@ -194,7 +214,10 @@ export type LazyControllersCollection = Record<string, () => Promise<{ default: 
 export interface ResolvedOptions {
     outputPath: string;
     metadataPath: string;
+    /** Full browser path to the built files: `basePath` + the configured publicPath. */
     publicPath: string;
+    /** `''` or a sub-directory with a leading and no trailing slash (`/myapp`). */
+    basePath: string;
     manifestKeyPrefix: string;
     devServerOrigin?: string;
     stimulus?: ResolvedStimulusOptions;
@@ -243,9 +266,9 @@ export interface NormalizedGraph {
 export interface BuildContext {
     isProd: boolean;
     devServer: DevServer | null;
-    /** Prefix for entry URLs. Equals publicPath in build; origin+publicPath in dev. */
+    /** Prefix for entry URLs. Equals publicPath without basePath in build; origin+publicPath in dev. */
     urlPrefix: string;
-    /** The configured publicPath, emitted as the top-level `publicPath` field. */
+    /** The full browser publicPath (basePath included), emitted as the top-level `publicPath` field. */
     publicPath: string;
     /** Logical key prefix for manifest.json keys. */
     manifestKeyPrefix: string;
