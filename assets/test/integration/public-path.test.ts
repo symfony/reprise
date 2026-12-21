@@ -6,6 +6,12 @@ import { readJson, rsbuildBuild, rsbuildDev, tmpDir, viteBuild, viteDev } from '
 const fixture = join(import.meta.dirname, '../fixtures/basic');
 const entry = { app: join(fixture, 'app.js') };
 
+function readBuilt(out: string, extension: string): string {
+    const files = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith(extension));
+    expect(files.length).toBeGreaterThan(0);
+    return files.map((f) => readFileSync(join(out, f), 'utf8')).join('\n');
+}
+
 function expectManifestKeyedUnderBuild(out: string): void {
     const manifest: Record<string, string> = readJson(out, 'manifest.json');
     expect(manifest['build/app.js']).toMatch(/^\/build\/.*app.*\.js$/);
@@ -34,12 +40,6 @@ describe('basePath serves the build from a sub-directory', () => {
     // The app lives under /myapp: the browser loads /myapp/build/…, Packages adds /myapp to the references.
     const options = { basePath: '/myapp', publicPath: '/build/' };
 
-    function builtCss(out: string): string {
-        const files = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css'));
-        expect(files.length).toBeGreaterThan(0);
-        return files.map((f) => readFileSync(join(out, f), 'utf8')).join('\n');
-    }
-
     function expectBasePathBuild(out: string): void {
         const entrypoints = readJson(out, 'entrypoints.json');
         expect(entrypoints.publicPath).toBe('/myapp/build/');
@@ -55,7 +55,7 @@ describe('basePath serves the build from a sub-directory', () => {
         }
 
         // The bundler's own URLs, such as a CSS url(), carry the base path too.
-        expect(builtCss(out)).toMatch(/\/myapp\/build\/[^)'"]*logo[^)'"]*\.svg/);
+        expect(readBuilt(out, '.css')).toMatch(/\/myapp\/build\/[^)'"]*logo[^)'"]*\.svg/);
     }
 
     it('vite build', async () => {
@@ -96,5 +96,37 @@ describe('basePath serves the build from a sub-directory', () => {
         } finally {
             await server.server.close();
         }
+    });
+});
+
+describe.each([
+    { publicPath: '/build/' },
+    { publicPath: 'https://cdn.example.com/build/', manifestKeyPrefix: 'build/' },
+])('a development-mode build loads its files from $publicPath', (options) => {
+    it('vite build', async () => {
+        const out = tmpDir('development-build-vite');
+
+        await viteBuild(
+            fixture,
+            entry,
+            { outputPath: out, ...options },
+            { mode: 'development', build: { assetsInlineLimit: 0 } }
+        );
+
+        expect(readBuilt(out, '.css')).toContain(`url(${options.publicPath}`);
+    });
+
+    it('rsbuild build', async () => {
+        const out = tmpDir('development-build-rsbuild');
+
+        await rsbuildBuild(
+            fixture,
+            entry,
+            { outputPath: out, ...options },
+            { mode: 'development', output: { dataUriLimit: 0 } }
+        );
+
+        expect(readBuilt(out, '.css')).toContain(`url(${options.publicPath}`);
+        expect(readBuilt(out, '.js')).toContain(`.p = "${options.publicPath}"`);
     });
 });

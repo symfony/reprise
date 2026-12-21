@@ -74,9 +74,12 @@ export function rsbuildHooks(
                     port: publicOrigin ? publicOrigin.port || (secure ? '443' : '80') : '<port>',
                     protocol: secure ? 'wss' : 'ws',
                 };
-                // Async chunk URLs come from `dev.assetPrefix` (default `/` -> 404 against the Symfony page).
-                // It's used verbatim (no `server.base` composed in), so carry the full publicPath; skip CDN.
-                if (!isAbsolutePublicPath(resolved.publicPath)) {
+                if (!isDev) {
+                    // Rsbuild picks the prefix from the mode, so a development-mode build reads this one too.
+                    config.dev.assetPrefix = resolved.publicPath;
+                } else if (!isAbsolutePublicPath(resolved.publicPath)) {
+                    // Async chunk URLs come from `dev.assetPrefix` (default `/` -> 404 against the Symfony page).
+                    // It's used verbatim (no `server.base` composed in), so carry the full publicPath; skip CDN.
                     const origin = resolved.devServerOrigin ?? `${secure ? 'https' : 'http'}://${devHost}:<port>`;
                     config.dev.assetPrefix = resolvePublicPath(resolved.publicPath, origin);
                 }
