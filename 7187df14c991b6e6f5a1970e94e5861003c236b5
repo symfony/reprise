@@ -1,0 +1,11 @@
+---------------------------------------------------------------------------
+
+by guillaume-sainthillier at 2026-12-09T10:43:05Z
+
+@Kocal thanks for the review, you are right about `manifestKeyPrefix`. I reworked the PR with a `basePath` option as you suggested: `publicPath` stays `/build/`, so existing configs do not change. The protocol-relative CDN fix is now in #205.
+
+---------------------------------------------------------------------------
+
+by guillaume-sainthillier at 2026-12-10T14:17:54Z
+
+@Kocal done: rebased on main after #205, `basePath` added to the feature lists, and the docs now say it is baked into the build and has to match the prefix the app is served under. Thanks for the review
