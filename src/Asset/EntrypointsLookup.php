@@ -12,6 +12,7 @@
 namespace Symfony\Reprise\Asset;
 
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Reprise\Exception\EntrypointNotFoundException;
 use Symfony\Reprise\Exception\EntrypointsFileNotFoundException;
 use Symfony\Reprise\Exception\InvalidEntrypointsException;
@@ -34,11 +35,19 @@ final class EntrypointsLookup implements EntrypointsLookupInterface
      */
     private array $returnedFiles = [];
 
+    /**
+     * Unknown entries already logged this request: rendering one looks up several file types.
+     *
+     * @var array<string, true>
+     */
+    private array $loggedEntries = [];
+
     public function __construct(
         private readonly string $entrypointsPath,
         private readonly bool $strictMode = true,
         private readonly ?CacheItemPoolInterface $cache = null,
         private readonly string $cacheKey = 'reprise.entrypoints',
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -93,6 +102,7 @@ final class EntrypointsLookup implements EntrypointsLookupInterface
     public function reset(): void
     {
         $this->returnedFiles = [];
+        $this->loggedEntries = [];
         // A missing entrypoints.json may have been built since: look again on the next request.
         if (null === $this->entrypoints) {
             $this->loaded = false;
@@ -115,6 +125,10 @@ final class EntrypointsLookup implements EntrypointsLookupInterface
         if (null === $entry) {
             if ($this->strictMode) {
                 throw new EntrypointNotFoundException(\sprintf('Could not find the entry "%s" in "%s". Is the entry name correct?', $entryName, $this->entrypointsPath));
+            }
+            if (!isset($this->loggedEntries[$entryName])) {
+                $this->loggedEntries[$entryName] = true;
+                $this->logger?->warning('Could not find the entry "{entry}" in "{path}", no tag is rendered for it.', ['entry' => $entryName, 'path' => $this->entrypointsPath]);
             }
 
             return [];
@@ -171,6 +185,7 @@ final class EntrypointsLookup implements EntrypointsLookupInterface
             if ($this->strictMode) {
                 throw new EntrypointsFileNotFoundException(\sprintf('Could not find the entrypoints file "%s". Did the assets get built?', $this->entrypointsPath));
             }
+            $this->logger?->warning('Could not find the entrypoints file "{path}", no tag is rendered. Did the assets get built?', ['path' => $this->entrypointsPath]);
 
             return null;
         }

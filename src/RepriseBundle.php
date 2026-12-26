@@ -114,14 +114,14 @@ final class RepriseBundle extends AbstractBundle
         foreach ($entrypointsPaths as $name => $path) {
             $serviceId = '_default' === $name ? 'reprise.entrypoints_lookup' : 'reprise.entrypoints_lookup.'.$name;
 
-            $lookupArgs = [$path, $config['strict_mode']];
-            if ($config['cache']) {
-                $lookupArgs[] = service('reprise.cache');
-                $lookupArgs[] = 'reprise.entrypoints.'.$name;
-            }
-
             $services->set($serviceId, EntrypointsLookup::class)
-                ->args($lookupArgs)
+                ->args([
+                    $path,
+                    $config['strict_mode'],
+                    $config['cache'] ? service('reprise.cache') : null,
+                    'reprise.entrypoints.'.$name,
+                    service('logger')->nullOnInvalid(),
+                ])
                 ->tag('kernel.reset', ['method' => 'reset'])
             ;
 

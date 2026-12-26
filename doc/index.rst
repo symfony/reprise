@@ -918,7 +918,7 @@ Reprise exposes a few optional settings under its own configuration, all shown h
 - ``builds``: a map of build name -> output directory for additional bundles. Each named build is addressed by passing
   ``build='<name>'`` to the tag and file functions. See `Multiple builds`_.
 - ``strict_mode``: when ``true`` (the default), throws a clear exception on a missing file or an unknown entry; when
-  ``false``, renders nothing instead.
+  ``false``, renders nothing instead. The missing file or entry is then logged as a warning.
 - ``cache``: when ``true``, parse ``entrypoints.json`` once at ``cache:warmup`` and read it from a compiled PHP file
   at runtime instead of decoding the JSON on every request. Enable it in production and run ``cache:clear`` after
   rebuilding your assets; it needs ``symfony/cache`` (``composer require symfony/cache``).

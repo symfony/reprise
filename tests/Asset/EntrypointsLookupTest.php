@@ -14,6 +14,7 @@ namespace Symfony\Reprise\Tests\Asset;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Reprise\Asset\Entrypoints;
 use Symfony\Reprise\Asset\EntrypointsLookup;
 use Symfony\Reprise\Exception\EntrypointNotFoundException;
@@ -148,6 +149,48 @@ final class EntrypointsLookupTest extends TestCase
 
         $this->assertSame([], $lookup->getJavaScriptFiles('app'));
         $this->assertFalse($lookup->entryExists('app'));
+    }
+
+    public function testNonStrictModeLogsAnUnknownEntryOncePerRequest(): void
+    {
+        $path = __DIR__.'/../fixtures/build/entrypoints.json';
+        $logger = new BufferingLogger();
+        $lookup = new EntrypointsLookup($path, false, logger: $logger);
+        $expected = [['warning', 'Could not find the entry "{entry}" in "{path}", no tag is rendered for it.', ['entry' => 'nope', 'path' => $path]]];
+
+        $lookup->getPreloadFiles('nope');
+        $lookup->getJavaScriptFiles('nope');
+        $firstRequest = $logger->cleanLogs();
+        $lookup->reset();
+        $lookup->getJavaScriptFiles('nope');
+        $secondRequest = $logger->cleanLogs();
+
+        $this->assertSame($expected, $firstRequest);
+        $this->assertSame($expected, $secondRequest);
+    }
+
+    public function testNonStrictModeLogsAMissingFileOncePerRequest(): void
+    {
+        $path = '/does/not/exist/entrypoints.json';
+        $logger = new BufferingLogger();
+        $lookup = new EntrypointsLookup($path, false, logger: $logger);
+
+        $lookup->getJavaScriptFiles('app');
+        $lookup->getCssFiles('app');
+        $logs = $logger->cleanLogs();
+
+        $this->assertSame([['warning', 'Could not find the entrypoints file "{path}", no tag is rendered. Did the assets get built?', ['path' => $path]]], $logs);
+    }
+
+    public function testCheckingThatAnEntryExistsLogsNothing(): void
+    {
+        $logger = new BufferingLogger();
+        $lookup = new EntrypointsLookup(__DIR__.'/../fixtures/build/entrypoints.json', false, logger: $logger);
+
+        $lookup->entryExists('nope');
+        $logs = $logger->cleanLogs();
+
+        $this->assertSame([], $logs);
     }
 
     public function testACacheHitResolvesWithoutTouchingTheFile(): void
