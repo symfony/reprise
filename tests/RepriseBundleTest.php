@@ -16,6 +16,9 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Dumper\JsonSchemaDumper;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Reprise\Asset\EntrypointsLookupInterface;
 use Symfony\Reprise\RepriseBundle;
@@ -90,6 +93,29 @@ final class RepriseBundleTest extends TestCase
         $this->expectException(\LogicException::class);
 
         new FunctionalAppKernel(__DIR__.'/fixtures/build', ['output_path' => false])->boot();
+    }
+
+    #[DataProvider('provideCacheModes')]
+    public function testInjectsTheApplicationLoggerIntoEveryLookup(bool $cache): void
+    {
+        $container = new ContainerBuilder(new ParameterBag(['kernel.environment' => 'test', 'kernel.build_dir' => sys_get_temp_dir()]));
+        $extension = new RepriseBundle()->getContainerExtension();
+        $this->assertNotNull($extension);
+        $expected = new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE);
+
+        $extension->load([['cache' => $cache, 'builds' => ['widget' => '/widget']]], $container);
+
+        $this->assertEquals($expected, $container->getDefinition('reprise.entrypoints_lookup')->getArgument(4));
+        $this->assertEquals($expected, $container->getDefinition('reprise.entrypoints_lookup.widget')->getArgument(4));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideCacheModes(): iterable
+    {
+        yield 'without cache' => [false];
+        yield 'with cache' => [true];
     }
 
     public function testDescribesTagAttributesAsMapsInTheConfigSchema(): void

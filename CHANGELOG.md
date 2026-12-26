@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 1.7.0
+
+- Log a warning when `strict_mode` is `false` and `entrypoints.json` or a requested entry is missing, instead of silently rendering nothing
+
 ## 1.6.0
 
 - Add `basePath` option for an app served from a sub-directory (`https://example.com/myapp/`): the bundler output, the `manifest.json` values and the dev-server URLs get `/myapp/build/`, while the `entrypoints.json` references stay `build/…` so Symfony's asset package adds the base path only once
