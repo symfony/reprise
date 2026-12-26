@@ -175,11 +175,24 @@ final class EntrypointsLookup implements EntrypointsLookupInterface
             return null;
         }
 
-        $decoded = json_decode((string) file_get_contents($this->entrypointsPath), true, flags: \JSON_THROW_ON_ERROR);
+        try {
+            $decoded = json_decode((string) file_get_contents($this->entrypointsPath), true, flags: \JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            throw $this->invalidFile($e);
+        }
         if (!\is_array($decoded)) {
             throw new InvalidEntrypointsException(\sprintf('The entrypoints file "%s" must contain a JSON object.', $this->entrypointsPath));
         }
 
-        return Entrypoints::fromArray($decoded);
+        try {
+            return Entrypoints::fromArray($decoded);
+        } catch (InvalidEntrypointsException $e) {
+            throw $this->invalidFile($e);
+        }
+    }
+
+    private function invalidFile(\Exception $previous): InvalidEntrypointsException
+    {
+        return new InvalidEntrypointsException(\sprintf('The entrypoints file "%s" is invalid: %s', $this->entrypointsPath, $previous->getMessage()), previous: $previous);
     }
 }

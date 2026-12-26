@@ -11,6 +11,7 @@
 
 namespace Symfony\Reprise\Tests\Asset;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Reprise\Asset\Entrypoints;
@@ -93,6 +94,33 @@ final class EntrypointsLookupTest extends TestCase
         $this->expectException(InvalidEntrypointsException::class);
 
         $this->lookup(file: 'malformed/entrypoints.json')->getJavaScriptFiles('app');
+    }
+
+    #[DataProvider('provideInvalidContents')]
+    public function testAnInvalidFileIsReportedWithItsPath(string $contents, string $reason): void
+    {
+        $path = sys_get_temp_dir().'/reprise_entrypoints_'.uniqid('', true).'.json';
+        file_put_contents($path, $contents);
+        $lookup = new EntrypointsLookup($path);
+
+        try {
+            $this->expectException(InvalidEntrypointsException::class);
+            $this->expectExceptionMessage(\sprintf('The entrypoints file "%s" is invalid: %s', $path, $reason));
+
+            $lookup->getJavaScriptFiles('app');
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideInvalidContents(): iterable
+    {
+        yield 'truncated JSON' => ['{"isProd": tru', 'Syntax error'];
+        yield 'empty file' => ['', 'Syntax error'];
+        yield 'unexpected shape' => ['{"isProd": 1}', 'The "isProd" key must be a boolean.'];
     }
 
     public function testStrictModeThrowsOnUnknownEntry(): void
