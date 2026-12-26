@@ -1,7 +1,18 @@
 import type { RsbuildPlugin } from '@rsbuild/core';
 import type { ViteDevServer } from 'vite';
-import { appendFileSync, cpSync, existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+    appendFileSync,
+    cpSync,
+    existsSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    utimesSync,
+    writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createCompileWaiter, readJson, rsbuildBuild, rsbuildDev, tmpDir, viteBuild, viteDev } from './support';
 
@@ -11,6 +22,16 @@ const copySrc = join(import.meta.dirname, '../fixtures/copy-src');
 const copyBinary = join(import.meta.dirname, '../fixtures/copy-binary');
 const copy = [{ from: copySrc, to: 'images' }];
 const WAIT = { timeout: 10_000 };
+// Leaves a rebuild the time to finish between two writes.
+const SLOW_POLL = { timeout: 10_000, interval: 500 };
+
+function linkedCopySource(): string {
+    const dir = tmpDir('copy-links-src');
+    for (const name of ['a.svg', 'b.svg']) writeFileSync(join(dir, name), '<svg/>');
+    // `junction` needs no privilege on Windows; other platforms ignore the type.
+    symlinkSync(copySrc, join(dir, 'linked'), 'junction');
+    return dir;
+}
 
 // A copy of the fixture, so a rebuild can be triggered by editing its entry.
 function editableFixture(): string {
@@ -46,6 +67,25 @@ describe('vite copy', () => {
         const manifest = readJson(out, 'manifest.json');
         expect(manifest['build/images/logo.svg']).toMatch(/^\/build\/images\/logo\.svg\?[0-9a-f]{8}$/);
         expect(existsSync(join(out, 'images/logo.svg'))).toBe(true);
+    });
+
+    it('build: a `g` pattern and a symlinked subdirectory leave no file out', async () => {
+        const from = linkedCopySource();
+        const out = tmpDir('copy-vite-links');
+
+        await viteBuild(fixture, input, {
+            outputPath: out,
+            publicPath: '/build/',
+            copy: [{ from, to: 'images', pattern: /\.svg$/g }],
+        });
+
+        const keys = Object.keys(readJson(out, 'manifest.json')).filter((key) => key.startsWith('build/images/'));
+        expect(keys).toEqual([
+            'build/images/a.svg',
+            'build/images/b.svg',
+            'build/images/linked/icons/cat.svg',
+            'build/images/linked/logo.svg',
+        ]);
     });
 
     it('build: an empty `to` copies at the root of outputPath', async () => {
@@ -166,6 +206,90 @@ describe('vite copy', () => {
             await server.close();
         }
     });
+
+    it('dev: editing, adding or removing a copied file updates the copy and the manifest', async () => {
+        // Outside the root, which the bundler would watch anyway.
+        const from = tmpDir('copy-vite-dev-from');
+        writeFileSync(join(from, 'logo.svg'), 'v1');
+        const out = tmpDir('copy-vite-dev-refresh');
+        const metadataPath = tmpDir('copy-vite-dev-refresh-metadata');
+        const logo = (): string => readFileSync(join(out, 'images/logo.svg'), 'utf8');
+        const keys = (): string[] => Object.keys(readJson(metadataPath, 'manifest.json'));
+        const options = { outputPath: out, metadataPath, publicPath: '/build/', copy: [{ from, to: 'images' }] };
+        const server = await viteDev(fixture, input, options, { server: { host: '127.0.0.1' } });
+        try {
+            expect(logo()).toBe('v1');
+
+            // Written again on each poll: the watcher can miss a change made before it is fully attached.
+            let version = 1;
+            await expect
+                .poll(() => {
+                    writeFileSync(join(from, 'logo.svg'), `v${++version}`);
+                    return logo();
+                }, SLOW_POLL)
+                .not.toBe('v1');
+
+            writeFileSync(join(from, 'new.svg'), 'new');
+            await expect.poll(keys, WAIT).toContain('build/images/new.svg');
+            expect(readFileSync(join(out, 'images/new.svg'), 'utf8')).toBe('new');
+
+            rmSync(join(from, 'new.svg'));
+            await expect.poll(keys, WAIT).not.toContain('build/images/new.svg');
+        } finally {
+            await server.close();
+        }
+    });
+
+    it('dev: editing a file of a symlinked subdirectory updates the copy', async () => {
+        const target = tmpDir('copy-vite-dev-target');
+        writeFileSync(join(target, 'logo.svg'), 'v1');
+        const from = tmpDir('copy-vite-dev-linked');
+        symlinkSync(target, join(from, 'linked'), 'junction');
+        const out = tmpDir('copy-vite-dev-linked-out');
+        const options = { outputPath: out, publicPath: '/build/', copy: [{ from, to: 'images' }] };
+        const server = await viteDev(fixture, input, options, { server: { host: '127.0.0.1' } });
+        try {
+            let version = 1;
+            await expect
+                .poll(() => {
+                    writeFileSync(join(target, 'logo.svg'), `v${++version}`);
+                    return readFileSync(join(out, 'images/linked/logo.svg'), 'utf8');
+                }, SLOW_POLL)
+                .not.toBe('v1');
+        } finally {
+            await server.close();
+        }
+    });
+
+    it('dev: a copy directory holding the metadata files does not refresh forever', async () => {
+        const from = tmpDir('copy-vite-dev-loop');
+        writeFileSync(join(from, 'logo.svg'), 'v1');
+        const metadataPath = join(from, 'metadata');
+        const server = await viteDev(
+            fixture,
+            input,
+            {
+                outputPath: join(from, 'build'),
+                metadataPath,
+                publicPath: '/build/',
+                copy: [{ from, to: 'images', pattern: /^logo\.svg$/ }],
+            },
+            { server: { host: '127.0.0.1' } }
+        );
+        try {
+            await expect.poll(() => Object.keys(server.watcher.getWatched()), WAIT).toContain(metadataPath);
+            writeFileSync(join(from, 'logo.svg'), 'version 2');
+            await expect.poll(() => readFileSync(join(from, 'build/images/logo.svg'), 'utf8'), WAIT).toBe('version 2');
+            await sleep(500);
+            const settled = statSync(join(metadataPath, 'manifest.json')).mtimeMs;
+
+            await sleep(1_000);
+
+            expect(statSync(join(metadataPath, 'manifest.json')).mtimeMs).toBe(settled);
+        } finally {
+            await server.close();
+        }
+    });
 });
 
 describe('rsbuild copy', () => {
@@ -192,6 +316,25 @@ describe('rsbuild copy', () => {
         const manifest = readJson(out, 'manifest.json');
         expect(manifest['build/images/logo.svg']).toMatch(/^\/build\/images\/logo\.svg\?[0-9a-f]{8}$/);
         expect(existsSync(join(out, 'images/logo.svg'))).toBe(true);
+    });
+
+    it('build: a `g` pattern and a symlinked subdirectory leave no file out', async () => {
+        const from = linkedCopySource();
+        const out = tmpDir('copy-rsbuild-links');
+
+        await rsbuildBuild(fixture, input, {
+            outputPath: out,
+            publicPath: '/build/',
+            copy: [{ from, to: 'images', pattern: /\.svg$/g }],
+        });
+
+        const keys = Object.keys(readJson(out, 'manifest.json')).filter((key) => key.startsWith('build/images/'));
+        expect(keys).toEqual([
+            'build/images/a.svg',
+            'build/images/b.svg',
+            'build/images/linked/icons/cat.svg',
+            'build/images/linked/logo.svg',
+        ]);
     });
 
     it('build: an empty `to` copies at the root of outputPath', async () => {
@@ -295,6 +438,89 @@ describe('rsbuild copy', () => {
             appendFileSync(join(dir, 'app.js'), 'console.log(2);\n');
             expect(await rebuilt).toEqual([]);
             expect(readFileSync(join(out, 'images/logo.svg'), 'utf8')).toBe('stale');
+        } finally {
+            await server.server.close();
+        }
+    });
+
+    it('dev: editing, adding or removing a copied file updates the copy and the manifest', async () => {
+        // Outside the root, which the bundler would watch anyway.
+        const from = tmpDir('copy-rsbuild-dev-from');
+        writeFileSync(join(from, 'logo.svg'), 'v1');
+        const out = tmpDir('copy-rsbuild-dev-refresh');
+        const metadataPath = tmpDir('copy-rsbuild-dev-refresh-metadata');
+        const logo = (): string => readFileSync(join(out, 'images/logo.svg'), 'utf8');
+        const keys = (): string[] => Object.keys(readJson(metadataPath, 'manifest.json'));
+        const options = { outputPath: out, metadataPath, publicPath: '/build/', copy: [{ from, to: 'images' }] };
+        const server = await rsbuildDev(fixture, input, options);
+        try {
+            expect(logo()).toBe('v1');
+
+            // Written again on each poll: the watcher can miss a change made before it is fully attached.
+            let version = 1;
+            await expect
+                .poll(() => {
+                    writeFileSync(join(from, 'logo.svg'), `v${++version}`);
+                    return logo();
+                }, SLOW_POLL)
+                .not.toBe('v1');
+
+            writeFileSync(join(from, 'new.svg'), 'new');
+            await expect.poll(keys, WAIT).toContain('build/images/new.svg');
+            expect(readFileSync(join(out, 'images/new.svg'), 'utf8')).toBe('new');
+
+            rmSync(join(from, 'new.svg'));
+            await expect.poll(keys, WAIT).not.toContain('build/images/new.svg');
+        } finally {
+            await server.server.close();
+        }
+    });
+
+    it('dev: editing a file of a symlinked subdirectory updates the copy', async () => {
+        const target = tmpDir('copy-rsbuild-dev-target');
+        writeFileSync(join(target, 'logo.svg'), 'v1');
+        const from = tmpDir('copy-rsbuild-dev-linked');
+        symlinkSync(target, join(from, 'linked'), 'junction');
+        const out = tmpDir('copy-rsbuild-dev-linked-out');
+        const options = { outputPath: out, publicPath: '/build/', copy: [{ from, to: 'images' }] };
+        const server = await rsbuildDev(fixture, input, options);
+        try {
+            let version = 1;
+            await expect
+                .poll(() => {
+                    writeFileSync(join(target, 'logo.svg'), `v${++version}`);
+                    return readFileSync(join(out, 'images/linked/logo.svg'), 'utf8');
+                }, SLOW_POLL)
+                .not.toBe('v1');
+        } finally {
+            await server.server.close();
+        }
+    });
+
+    it('dev: a copy directory holding the metadata files does not refresh forever', async () => {
+        const from = tmpDir('copy-rsbuild-dev-loop');
+        writeFileSync(join(from, 'logo.svg'), 'v1');
+        const metadataPath = join(from, 'metadata');
+        const server = await rsbuildDev(fixture, input, {
+            outputPath: join(from, 'build'),
+            metadataPath,
+            publicPath: '/build/',
+            copy: [{ from, to: 'images', pattern: /^logo\.svg$/ }],
+        });
+        try {
+            let version = 1;
+            await expect
+                .poll(() => {
+                    writeFileSync(join(from, 'logo.svg'), `v${++version}`);
+                    return readFileSync(join(from, 'build/images/logo.svg'), 'utf8');
+                }, SLOW_POLL)
+                .not.toBe('v1');
+            await sleep(500);
+            const settled = statSync(join(metadataPath, 'manifest.json')).mtimeMs;
+
+            await sleep(1_000);
+
+            expect(statSync(join(metadataPath, 'manifest.json')).mtimeMs).toBe(settled);
         } finally {
             await server.server.close();
         }

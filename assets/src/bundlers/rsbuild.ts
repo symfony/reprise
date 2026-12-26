@@ -4,7 +4,7 @@ import type { CopyResult } from '../core/copy';
 import type { WatchIgnoreRule } from '../core/emit';
 import type { ResolvedOptions } from '../types';
 import { statsToGraph, styleEntryNames } from '../collectors/rspack';
-import { resolveCopyFiles, writeDevCopyFiles } from '../core/copy';
+import { copyWatchDirs, resolveCopyFiles, writeDevCopyFiles } from '../core/copy';
 import { resolveDevOrigin, urlHost } from '../core/dev-server';
 import { watchIgnore, writeMetadata } from '../core/emit';
 import { isAbsolutePublicPath, resolvePublicPath } from '../core/options';
@@ -156,7 +156,12 @@ export function rsbuildHooks(
                         }
                     });
 
-                    if (isDev) continue;
+                    if (isDev) {
+                        c.hooks.thisCompilation.tap('@symfony/reprise', (compilation) => {
+                            for (const dir of copyWatchDirs(resolved.copy)) compilation.contextDependencies.add(dir);
+                        });
+                        continue;
+                    }
                     // Build: emit copied files into the compilation so Rspack writes/cleans them and
                     // `sourceFilename` lets statsToGraph key them in the manifest. Dev writes them to disk in
                     // `done` instead (served by Symfony, not the dev server), so they aren't in-memory assets.
