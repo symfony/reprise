@@ -470,7 +470,7 @@ the destination prefix used for the manifest key. Pass an empty ``to`` to copy t
 ``outputPath``, for things like ``favicon.ico`` or ``site.webmanifest`` that have to live at a fixed URL. Restrict
 which files are copied with ``pattern``, a regular expression tested against each file's path relative to ``from``
 (by default every file is copied). ``includeSubdirectories`` defaults to ``true``; set it to ``false`` to turn off
-recursion.
+recursion. Symlinked subdirectories are followed.
 
 Some copied files have to keep a stable path on disk: templates referencing them through a hardcoded
 ``asset('/build/images/logo.svg')``, code reading them from a predictable location, CDN rules, and so on. Set
@@ -497,7 +497,8 @@ That is why hashed filenames remain the default.
 How copied files are handled depends on the mode:
 
 - **Build**: each file gets a content hash in its filename for cache busting, unless the entry sets ``hash: false``.
-- **Dev**: files are copied verbatim, no hash.
+- **Dev**: files are copied verbatim, no hash. While the dev server runs, changes to the copied files are picked up
+  without a restart. Refresh the page to see them.
 
 Either way they land in ``public/build`` and are served by the Symfony web server, not the Vite/Rsbuild dev server,
 so they're available whether or not the dev server is running.

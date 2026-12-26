@@ -2,10 +2,11 @@ import type { UnpluginOptions } from 'unplugin';
 import type { CopyResult } from '../core/copy';
 import type { NormalizedGraph, ResolvedOptions } from '../types';
 import { addMergedCss, bundleToGraph, configToDevGraph } from '../collectors/vite';
-import { resolveCopyFiles, writeDevCopyFiles } from '../core/copy';
+import { isCopySource, resolveCopyFiles, writeDevCopyFiles } from '../core/copy';
 import { resolveDevOrigin } from '../core/dev-server';
-import { writeMetadata } from '../core/emit';
+import { watchIgnore, writeMetadata } from '../core/emit';
 import { resolvePublicPath } from '../core/options';
+import { slash } from '../core/paths';
 import { affectsControllersModule, RESOLVED_VIRTUAL_CONTROLLERS_ID } from '../core/stimulus';
 
 export function viteHooks(resolved: ResolvedOptions, state: { isDev: boolean }): NonNullable<UnpluginOptions['vite']> {
@@ -88,18 +89,35 @@ export function viteHooks(resolved: ResolvedOptions, state: { isDev: boolean }):
                     client: `${urlPrefix}@vite/client`,
                     reactRefresh: usesReactPlugin ? `${urlPrefix}@react-refresh` : null,
                 };
-                try {
-                    const copyFiles = writeDevCopyFiles(resolved.copy, resolved.outputPath);
-                    writeMetadata(resolved, configToDevGraph(server.config), {
-                        isProd: false,
-                        devServer,
-                        copyFiles,
-                    });
-                } catch (err) {
-                    server.config.logger.error(
-                        `[@symfony/reprise] failed to write dev entrypoints.json: ${err instanceof Error ? err.message : String(err)}`
-                    );
-                }
+                const written = new Map<string, string>();
+                const writeDevFiles = (): void => {
+                    try {
+                        const copyFiles = writeDevCopyFiles(resolved.copy, resolved.outputPath, written);
+                        writeMetadata(resolved, configToDevGraph(server.config), {
+                            isProd: false,
+                            devServer,
+                            copyFiles,
+                        });
+                    } catch (err) {
+                        server.config.logger.error(
+                            `[@symfony/reprise] failed to write dev entrypoints.json: ${err instanceof Error ? err.message : String(err)}`
+                        );
+                    }
+                };
+                writeDevFiles();
+                if (!resolved.copy.length) return;
+
+                // The files written here can sit in a copied directory: reacting to them would never end.
+                const ownFiles = watchIgnore(resolved).pattern;
+                let pendingWrite: NodeJS.Timeout | undefined;
+                server.watcher.add(resolved.copy.map((entry) => entry.from));
+                server.watcher.on('all', (_event, file) => {
+                    if (!isCopySource(file, resolved.copy) || ownFiles.test(slash(file))) return;
+                    // One write for a burst of events, e.g. a branch switch.
+                    clearTimeout(pendingWrite);
+                    pendingWrite = setTimeout(writeDevFiles, 50);
+                });
+                server.httpServer?.once('close', () => clearTimeout(pendingWrite));
             });
         },
     };

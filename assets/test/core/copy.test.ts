@@ -1,9 +1,17 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ResolvedCopyEntry } from '../../src/types';
-import { contentHash, enumerateCopyFiles, hashedName, resolveCopyFiles, writeDevCopyFiles } from '../../src/core/copy';
+import {
+    contentHash,
+    copyWatchDirs,
+    enumerateCopyFiles,
+    hashedName,
+    isCopySource,
+    resolveCopyFiles,
+    writeDevCopyFiles,
+} from '../../src/core/copy';
 
 const src = join(import.meta.dirname, '../fixtures/copy-src');
 const binSrc = join(import.meta.dirname, '../fixtures/copy-binary');
@@ -25,6 +33,57 @@ describe('enumerateCopyFiles', () => {
             .map((f) => f.logicalName)
             .sort();
         expect(names).toEqual(['images/icons/cat.svg', 'images/logo.svg']);
+    });
+
+    it.each([/\.svg$/g, /^.*\.svg$/y])('matches every file with the stateful pattern %s', (pattern) => {
+        const entries = [entry({ pattern })];
+
+        const names = enumerateCopyFiles(entries).map((f) => f.logicalName);
+
+        expect(names.sort()).toEqual(['images/icons/cat.svg', 'images/logo.svg']);
+    });
+
+    describe('with a symlinked subdirectory', () => {
+        // `junction` needs no privilege on Windows; other platforms ignore the type.
+        function linkedSource(target?: string): string {
+            const from = mkdtempSync(join(tmpdir(), 'reprise-copy-link-'));
+            writeFileSync(join(from, 'logo.svg'), '<svg/>');
+            symlinkSync(target ?? from, join(from, 'linked'), 'junction');
+            return from;
+        }
+
+        it('follows the link', () => {
+            const entries = [entry({ from: linkedSource(src), pattern: /\.svg$/ })];
+
+            const names = enumerateCopyFiles(entries).map((f) => f.logicalName);
+
+            expect(names.sort()).toEqual(['images/linked/icons/cat.svg', 'images/linked/logo.svg', 'images/logo.svg']);
+        });
+
+        it('skips the link when includeSubdirectories is false', () => {
+            const entries = [entry({ from: linkedSource(src), includeSubdirectories: false })];
+
+            const names = enumerateCopyFiles(entries).map((f) => f.logicalName);
+
+            expect(names).toEqual(['images/logo.svg']);
+        });
+
+        it('does not loop on a link to a parent directory', () => {
+            const entries = [entry({ from: linkedSource() })];
+
+            const names = enumerateCopyFiles(entries).map((f) => f.logicalName);
+
+            expect(names).toEqual(['images/logo.svg']);
+        });
+
+        it('copies a directory linked twice under both names', () => {
+            const from = linkedSource(binSrc);
+            symlinkSync(binSrc, join(from, 'other'), 'junction');
+
+            const names = enumerateCopyFiles([entry({ from, pattern: /\.png$/ })]).map((f) => f.logicalName);
+
+            expect(names.sort()).toEqual(['images/linked/pixel.png', 'images/other/pixel.png']);
+        });
     });
 
     it('skips subdirectories when includeSubdirectories is false', () => {
@@ -108,6 +167,41 @@ describe('writeDevCopyFiles', () => {
         writeFileSync(join(from, 'logo.svg'), 'version 2');
         writeDevCopyFiles([entry({ from })], out, written);
         expect(readFileSync(join(out, 'images/logo.svg'), 'utf8')).toBe('version 2');
+    });
+});
+
+describe('copyWatchDirs', () => {
+    it('lists each `from` and the targets of its symlinked subdirectories', () => {
+        const from = mkdtempSync(join(tmpdir(), 'reprise-copy-watch-'));
+        symlinkSync(binSrc, join(from, 'linked'), 'junction');
+
+        const dirs = copyWatchDirs([entry({ from }), entry()]);
+
+        expect(dirs).toEqual([from, realpathSync(binSrc), src]);
+    });
+
+    it('keeps a missing `from`, so its creation is noticed', () => {
+        const from = join(src, 'does-not-exist');
+
+        const dirs = copyWatchDirs([entry({ from })]);
+
+        expect(dirs).toEqual([from]);
+    });
+});
+
+describe('isCopySource', () => {
+    it.each([
+        ['a file of the directory', join(src, 'logo.svg'), true],
+        ['a nested file', join(src, 'icons/cat.svg'), true],
+        ['the directory itself', src, true],
+        ['a sibling sharing the prefix', `${src}-other/logo.svg`, false],
+        ['a parent', join(src, '..'), false],
+    ])('%s', (_case, file, expected) => {
+        const entries = [entry({ from: `${src}/` })];
+
+        const result = isCopySource(file, entries);
+
+        expect(result).toBe(expected);
     });
 });
 

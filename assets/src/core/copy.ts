@@ -1,7 +1,7 @@
 import type { ResolvedCopyEntry } from '../types';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join, relative, sep } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 
 export interface CopyResult {
     /** Path used for the manifest key, e.g. `images/icons/cat.svg`. */
@@ -13,12 +13,23 @@ export interface CopyResult {
     source: Buffer;
 }
 
-function walk(dir: string, includeSubdirectories: boolean): string[] {
+function walk(
+    dir: string,
+    includeSubdirectories: boolean,
+    onLinkedDir?: (target: string) => void,
+    parents: string[] = []
+): string[] {
+    const realDir = realpathSync(dir);
+    // A symlink back to a directory being walked would recurse forever.
+    if (parents.includes(realDir)) return [];
     const out: string[] = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const abs = join(dir, entry.name);
-        if (entry.isDirectory()) {
-            if (includeSubdirectories) out.push(...walk(abs, includeSubdirectories));
+        const target = entry.isSymbolicLink() ? statSync(abs, { throwIfNoEntry: false }) : entry;
+        if (target?.isDirectory()) {
+            if (!includeSubdirectories) continue;
+            if (entry.isSymbolicLink()) onLinkedDir?.(realpathSync(abs));
+            out.push(...walk(abs, includeSubdirectories, onLinkedDir, [...parents, realDir]));
         } else {
             out.push(abs);
         }
@@ -40,11 +51,33 @@ export function enumerateCopyFiles(
         }
         for (const absPath of files) {
             const rel = relative(entry.from, absPath).split(sep).join('/');
-            if (!entry.pattern.test(rel)) continue;
+            // Not `test()`, which resumes from the previous match with a `g` or `y` pattern.
+            if (rel.search(entry.pattern) === -1) continue;
             out.push({ absPath, logicalName: entry.to ? `${entry.to}/${rel}` : rel, hash: entry.hash });
         }
     }
     return out;
+}
+
+/** The directories to copy from, plus the targets of symlinked subdirectories: Rspack's watcher does not follow links. */
+export function copyWatchDirs(entries: ResolvedCopyEntry[]): string[] {
+    return entries.flatMap((entry) => {
+        const dirs = [entry.from];
+        try {
+            walk(entry.from, entry.includeSubdirectories, (target) => dirs.push(target));
+        } catch {
+            // Watching a missing `from` is enough to notice its creation.
+        }
+        return dirs;
+    });
+}
+
+/** Whether `file` is, or sits under, a directory to copy from. */
+export function isCopySource(file: string, entries: ResolvedCopyEntry[]): boolean {
+    return entries.some((entry) => {
+        const rel = relative(entry.from, file);
+        return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+    });
 }
 
 export function contentHash(source: Buffer): string {
@@ -67,7 +100,7 @@ export function resolveCopyFiles(entries: ResolvedCopyEntry[]): CopyResult[] {
     });
 }
 
-// Rsbuild calls this on every dev rebuild: `written` lets it skip the files whose source did not change.
+// Called again on every dev rebuild or change: `written` lets it skip the files whose source did not change.
 export function writeDevCopyFiles(
     entries: ResolvedCopyEntry[],
     outputPath: string,
