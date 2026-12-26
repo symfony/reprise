@@ -733,6 +733,55 @@ stops working.
       ],
     })
 
+Allowing another origin on the dev server
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+By default, the Vite and Rsbuild dev servers only accept cross-origin requests from local origins: ``localhost`` and
+its subdomains, ``127.0.0.1`` and ``[::1]``. When you open the Symfony app on another domain, for example
+``https://myapp.wip`` served by the Symfony CLI proxy, the browser blocks the scripts with a CORS (Cross-Origin
+Resource Sharing) error, because Reprise's tags load them from the dev server.
+
+To fix it, allow your app's origin in ``server.cors.origin``. This is the bundler's own option, not a Reprise one.
+Setting it replaces the default list, so list every origin you open the app from. Avoid ``cors: true``, which lets any
+website read the files served by the dev server, meaning your source code.
+
+Don't confuse it with ``devServerOrigin`` above: that one is where the browser finds the dev server, while
+``server.cors.origin`` is where your app is opened.
+
+.. code-block:: javascript
+
+    // vite.config.ts
+    import { defineConfig } from 'vite'
+    import Symfony from '@symfony/reprise/vite'
+
+    export default defineConfig({
+      server: {
+        cors: {
+          origin: ['https://myapp.wip', 'http://127.0.0.1:8000'],
+        },
+      },
+      plugins: [
+        Symfony(),
+      ],
+    })
+
+.. code-block:: javascript
+
+    // rsbuild.config.ts
+    import { defineConfig } from '@rsbuild/core'
+    import Symfony from '@symfony/reprise/rsbuild'
+
+    export default defineConfig({
+      server: {
+        cors: {
+          origin: ['https://myapp.wip', 'http://127.0.0.1:8000'],
+        },
+      },
+      plugins: [
+        Symfony(),
+      ],
+    })
+
 Subresource Integrity
 ~~~~~~~~~~~~~~~~~~~~~~~
 
