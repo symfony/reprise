@@ -1,6 +1,7 @@
 import type { Rollup } from 'vite';
+import type { NormalizedGraph } from '../../src/types';
 import { describe, expect, it } from 'vitest';
-import { bundleToGraph, configToDevGraph } from '../../src/collectors/vite';
+import { addMergedCss, bundleToGraph, configToDevGraph } from '../../src/collectors/vite';
 
 function chunk(partial: Partial<Rollup.OutputChunk> & { fileName: string; name: string; isEntry: boolean }): any {
     return {
@@ -296,6 +297,37 @@ describe('bundleToGraph', () => {
 
         expect(graph.assets.some((a) => a.fileName === 'localMap.css' || a.fileName === 'pkgMap.css')).toBe(false);
         expect(graph.assets.some((a) => a.logicalName === 'map_controller.css')).toBe(false);
+    });
+});
+
+describe('addMergedCss', () => {
+    const graph: NormalizedGraph = {
+        entryPoints: {
+            app: { js: ['app-1.js'], css: [], preload: [], dynamic: [] },
+            admin: { js: ['admin-1.js'], css: [], preload: [], dynamic: [] },
+        },
+        assets: [{ logicalName: 'style.css', fileName: 'style-imported.css' }],
+    };
+    const asset = (fileName: string) => ({ type: 'asset', fileName, originalFileNames: ['style.css'] });
+
+    it('adds the merged stylesheet to every entry and to the manifest assets', () => {
+        const bundle = {
+            // Already collected: a stylesheet of the same name, imported by URL.
+            'style-imported.css': asset('style-imported.css'),
+            'style-merged.css': asset('style-merged.css'),
+        } as any;
+
+        const result = addMergedCss(graph, bundle);
+
+        expect(result.entryPoints.app.css).toEqual(['style-merged.css']);
+        expect(result.entryPoints.admin.css).toEqual(['style-merged.css']);
+        expect(result.assets).toContainEqual({ logicalName: 'style.css', fileName: 'style-merged.css' });
+    });
+
+    it('returns the graph untouched when the build has no CSS', () => {
+        const result = addMergedCss(graph, {});
+
+        expect(result).toBe(graph);
     });
 });
 

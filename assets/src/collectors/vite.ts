@@ -45,6 +45,29 @@ export function bundleToGraph(bundle: Rollup.OutputBundle, root: string): Normal
     return { entryPoints, assets };
 }
 
+/**
+ * With `build.cssCodeSplit: false`, Vite merges all the CSS, async chunks' included, into one file that belongs to
+ * no chunk and is emitted after `graph` was collected. Every entry needs it.
+ */
+export function addMergedCss(graph: NormalizedGraph, bundle: Rollup.OutputBundle): NormalizedGraph {
+    const known = new Set(graph.assets.map((asset) => asset.fileName));
+    const merged = Object.values(bundle).find(
+        (file) => file.type === 'asset' && file.originalFileNames.includes('style.css') && !known.has(file.fileName)
+    );
+    if (!merged) return graph;
+
+    return {
+        ...graph,
+        entryPoints: Object.fromEntries(
+            Object.entries(graph.entryPoints).map(([name, files]) => [
+                name,
+                { ...files, css: [...files.css, merged.fileName] },
+            ])
+        ),
+        assets: [...graph.assets, { logicalName: 'style.css', fileName: merged.fileName }],
+    };
+}
+
 // A bare `import('x.css')` yields a CSS-only proxy chunk whose JS is empty or whitespace (`''` under
 // rolldown-vite, `'\n'` under Rollup/Vite 7) and is never written to disk, yet its name still shows up in
 // the entry's imports/dynamicImports. Keep only names backed by a chunk that has real JS, so preload and
