@@ -42,9 +42,9 @@ export interface Options {
      * ```js
      * Symfony({
      *   outputPath: 'public/build',
-     *   publicPath: 'https://coolcdn.com'
+     *   publicPath: 'https://coolcdn.com',
      *   // needed when public path is absolute
-     *   manifestKeyPrefix: '/build'
+     *   manifestKeyPrefix: 'build/'
      * })
      * ```
      */
@@ -63,7 +63,7 @@ export interface Options {
      * ```js
      * Symfony({
      *   outputPath: 'public/build',
-     *   publicPath: 'https://coolcdn.com/FOO'
+     *   publicPath: 'https://coolcdn.com/FOO',
      *   manifestKeyPrefix: 'build/'
      * })
      * ```
