@@ -1,7 +1,7 @@
 import type { UnpluginOptions } from 'unplugin';
 import type { CopyResult } from '../core/copy';
 import type { NormalizedGraph, ResolvedOptions } from '../types';
-import { bundleToGraph, configToDevGraph } from '../collectors/vite';
+import { addMergedCss, bundleToGraph, configToDevGraph } from '../collectors/vite';
 import { resolveCopyFiles, writeDevCopyFiles } from '../core/copy';
 import { resolveDevOrigin } from '../core/dev-server';
 import { writeMetadata } from '../core/emit';
@@ -11,6 +11,7 @@ import { affectsControllersModule, RESOLVED_VIRTUAL_CONTROLLERS_ID } from '../co
 export function viteHooks(resolved: ResolvedOptions, state: { isDev: boolean }): NonNullable<UnpluginOptions['vite']> {
     // Vite project root (from `configResolved`); keys imported assets in `bundleToGraph`.
     let root: string;
+    let cssCodeSplit = true;
     // The Symfony files are written in `writeBundle`; stash what they need.
     let pending: { graph: NormalizedGraph; copyFiles: CopyResult[] } | null = null;
 
@@ -36,9 +37,10 @@ export function viteHooks(resolved: ResolvedOptions, state: { isDev: boolean }):
             pending = { graph, copyFiles };
         },
 
-        writeBundle() {
+        writeBundle(_outputOptions, bundle) {
             if (!pending) return;
-            const { graph, copyFiles } = pending;
+            const { copyFiles } = pending;
+            const graph = cssCodeSplit ? pending.graph : addMergedCss(pending.graph, bundle);
             pending = null;
             writeMetadata(resolved, graph, { isProd: true, devServer: null, copyFiles });
         },
@@ -46,6 +48,7 @@ export function viteHooks(resolved: ResolvedOptions, state: { isDev: boolean }):
         configResolved(config) {
             state.isDev = config.command === 'serve';
             root = config.root;
+            cssCodeSplit = config.build.cssCodeSplit;
         },
 
         configureServer(server) {
